@@ -1,4 +1,4 @@
-name: Build & Test VMS StockMap Android APK
+name: Build & Publish VMS StockMap Android APK
 
 on:
   push:
@@ -6,10 +6,21 @@ on:
     tags: ['v*']
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
+  build-and-release:
+    name: Tests, Build APK & GitHub Release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,19 +39,59 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android build-tools 35 and platform 35
+      - name: Ensure Android SDK 35 & build-tools 35.0.0
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          fi
+          if [ ! -d "$SDK_ROOT/build-tools/35.0.0" ] || [ ! -d "$SDK_ROOT/platforms/android-35" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
+          fi
 
-      - name: Build signed APK
+      - name: Build and sign APK v3.0.0
         run: bash scripts/build-apk.sh
 
-      - name: Upload APK artifact
+      - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: vms-stockmap-apk
-          path: dist/*.apk
+          name: vms-stockmap-v3.0.0-apk
+          path: dist/vms-stockmap-v3.0.0.apk
+
+      - name: Publish GitHub Release v3.0.0 with APK
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v3.0.0"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          cat <<'EOF' > /tmp/release_notes.md
+          ## Nouveautés VMS StockMap v3.0.0
+
+          - **Export direct du point `.json` (SHA-256)** : bouton principal **« Exporter le point (.json) »** en 1 clic depuis l'en-tête, Pilotage et Export (sauvegarde complète incluant le Mapping 3D).
+          - **High Standard Scanning System VMS** :
+            - Moteur hybride natif matériel (cadre de verrouillage temps réel) + optique HD (Code 128 A/B/C, EAN-13, UPC-A, EAN-8, ITF-14, Code 39, GS1-128).
+            - **Code-barres inconnu** → allume automatiquement la **Fiche Produit** pré-remplie pour l'enregistrer immédiatement.
+            - **Code-barres / référence existante** → indique directement **où il se trouve** (emplacements avec code couleur + coordonnées du **Plan 3D** avec bouton *« Voir en 3D »*).
+          - **Mapping 3D rectangulaire dans Pilotage** : environnement rectangulaire configurable (`8×5×4` par défaut), rotation 360° tactile, ajout (`+ Ajouter carton`) et retrait (`− Enlever carton`, gravité & annulation) en 1 tap.
+
+          ### Installation sur téléphone Android
+          Téléchargez `vms-stockmap-v3.0.0.apk` ci-dessous puis ouvrez le fichier sur votre téléphone Android *(si `v2.0.0` est déjà installée avec une autre signature, désinstallez-la d'abord)*.
+          EOF
+          sed -i 's/^          //' /tmp/release_notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/vms-stockmap-v3.0.0.apk --clobber
+            gh release edit "$TAG" --title "VMS StockMap $TAG — High Standard Scanning, Mapping 3D & Export JSON" --notes-file /tmp/release_notes.md --latest
+          else
+            gh release create "$TAG" dist/vms-stockmap-v3.0.0.apk \
+              --target "$GITHUB_SHA" \
+              --title "VMS StockMap $TAG — High Standard Scanning, Mapping 3D & Export JSON" \
+              --notes-file /tmp/release_notes.md \
+              --latest
+          fi
