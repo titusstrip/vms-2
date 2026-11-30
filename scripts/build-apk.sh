@@ -2,60 +2,24 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ANDROID_DIR="$ROOT_DIR/android"
 ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}"
-BUILD_TOOLS="${BUILD_TOOLS:-$ANDROID_HOME/build-tools/35.0.0}"
-ANDROID_JAR="${ANDROID_JAR:-$ANDROID_HOME/platforms/android-35/android.jar}"
+export ANDROID_HOME
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
 
-VERSION_NAME="${VERSION_NAME:-3.0.0}"
+BUILD_TOOLS="${BUILD_TOOLS:-$ANDROID_HOME/build-tools/35.0.0}"
+VERSION_NAME="${VERSION_NAME:-4.0.0}"
 APK_NAME="vms-stockmap-v${VERSION_NAME}.apk"
 
-BUILD_DIR="$ROOT_DIR/build/apk"
 DIST_DIR="$ROOT_DIR/dist"
-KEYSTORE_PATH="${VMS_KEYSTORE_PATH:-$ROOT_DIR/build/vms-release.jks}"
+KEYSTORE_PATH="${VMS_KEYSTORE_PATH:-$ANDROID_DIR/build/vms-release.jks}"
 KEY_ALIAS="${VMS_KEY_ALIAS:-vms-release}"
 KEY_PASS="${VMS_KEY_PASS:-vmsstockmap2026}"
 
-rm -rf "$BUILD_DIR"
-mkdir -p "$BUILD_DIR/res_flat" "$BUILD_DIR/gen" "$BUILD_DIR/obj" "$BUILD_DIR/dex" "$BUILD_DIR/assets" "$DIST_DIR"
-
-echo "[1/6] Preparing web assets..."
-cp -R "$ROOT_DIR/www" "$BUILD_DIR/assets/www"
-
-echo "[2/6] Compiling Android resources with aapt2..."
-"$BUILD_TOOLS/aapt2" compile --dir "$ROOT_DIR/android/res" -o "$BUILD_DIR/res_flat/resources.zip"
-
-"$BUILD_TOOLS/aapt2" link \
-  -o "$BUILD_DIR/app-unaligned.apk" \
-  -I "$ANDROID_JAR" \
-  --manifest "$ROOT_DIR/android/AndroidManifest.xml" \
-  --java "$BUILD_DIR/gen" \
-  -A "$BUILD_DIR/assets" \
-  --min-sdk-version 24 \
-  --target-sdk-version 35 \
-  --auto-add-overlay \
-  "$BUILD_DIR/res_flat/resources.zip"
-
-echo "[3/6] Compiling Java sources..."
-javac -source 11 -target 11 \
-  -classpath "$ANDROID_JAR" \
-  -d "$BUILD_DIR/obj" \
-  "$BUILD_DIR/gen/com/stockmap/vms/R.java" \
-  "$ROOT_DIR/android/src/com/stockmap/vms/MainActivity.java"
-
-echo "[4/6] Converting bytecode to DEX with d8..."
-"$BUILD_TOOLS/d8" \
-  --min-api 24 \
-  --lib "$ANDROID_JAR" \
-  --output "$BUILD_DIR/dex" \
-  "$BUILD_DIR"/obj/com/stockmap/vms/*.class
-
-echo "[5/6] Packaging classes.dex and aligning APK..."
-(cd "$BUILD_DIR/dex" && zip -q -u "$BUILD_DIR/app-unaligned.apk" classes.dex)
-"$BUILD_TOOLS/zipalign" -f -p 4 "$BUILD_DIR/app-unaligned.apk" "$BUILD_DIR/app-aligned.apk"
+mkdir -p "$DIST_DIR" "$(dirname "$KEYSTORE_PATH")"
 
 if [ ! -f "$KEYSTORE_PATH" ]; then
-  echo "Generating release keystore at $KEYSTORE_PATH..."
-  mkdir -p "$(dirname "$KEYSTORE_PATH")"
+  echo "[1/4] Generating release keystore at $KEYSTORE_PATH..."
   keytool -genkeypair -v \
     -keystore "$KEYSTORE_PATH" \
     -storepass "$KEY_PASS" \
@@ -65,17 +29,55 @@ if [ ! -f "$KEYSTORE_PATH" ]; then
     -keysize 2048 \
     -validity 10000 \
     -dname "CN=VMS StockMap, OU=WMS, O=VMS StockMap, L=Paris, ST=IDF, C=FR" >/dev/null 2>&1
+else
+  echo "[1/4] Using existing release keystore at $KEYSTORE_PATH"
 fi
 
-echo "[6/6] Signing and verifying $APK_NAME..."
-"$BUILD_TOOLS/apksigner" sign \
-  --ks "$KEYSTORE_PATH" \
-  --ks-key-alias "$KEY_ALIAS" \
-  --ks-pass "pass:$KEY_PASS" \
-  --key-pass "pass:$KEY_PASS" \
-  --out "$DIST_DIR/$APK_NAME" \
-  "$BUILD_DIR/app-aligned.apk"
+echo "sdk.dir=$ANDROID_HOME" > "$ANDROID_DIR/local.properties"
 
+GRADLE_BIN="${GRADLE_BIN:-$(command -v gradle || echo /usr/share/gradle/bin/gradle)}"
+if [ ! -x "$GRADLE_BIN" ]; then
+  echo "ERROR: gradle not found. Install Gradle 8.8+ or set GRADLE_BIN." >&2
+  exit 1
+fi
+
+echo "[2/4] Building native Android APK (CameraX + Google ML Kit) via Gradle..."
+export VMS_KEYSTORE_PATH="$KEYSTORE_PATH"
+export VMS_KEY_ALIAS="$KEY_ALIAS"
+export VMS_KEY_PASS="$KEY_PASS"
+
+"$GRADLE_BIN" -p "$ANDROID_DIR" :app:assembleRelease --no-daemon
+
+BUILT_APK="$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk"
+if [ ! -f "$BUILT_APK" ]; then
+  echo "ERROR: Expected signed APK not found at $BUILT_APK" >&2
+  exit 1
+fi
+
+echo "[3/4] Copying signed APK to $DIST_DIR/$APK_NAME..."
+cp -f "$BUILT_APK" "$DIST_DIR/$APK_NAME"
+
+echo "[4/4] Verifying APK signature and packaged contents..."
 "$BUILD_TOOLS/apksigner" verify --verbose "$DIST_DIR/$APK_NAME"
+
+APK_ENTRIES="$(unzip -Z1 "$DIST_DIR/$APK_NAME")"
+for required in \
+  "assets/www/index.html" \
+  "assets/www/css/theme.css" \
+  "assets/www/css/components.css" \
+  "assets/www/js/app.js" \
+  "assets/www/js/barcode.js" \
+  "assets/www/js/store.js" \
+  "assets/www/js/map3d.js" \
+  "assets/www/js/init.js" \
+  "lib/arm64-v8a/libbarhopper_v3.so"
+do
+  if ! grep -qx "$required" <<< "$APK_ENTRIES"; then
+    echo "ERROR: Required APK entry missing: $required" >&2
+    exit 1
+  fi
+done
+echo "Verified all web assets and native ML Kit Barhopper v3 libraries inside APK."
+
 ls -lh "$DIST_DIR/$APK_NAME"
 echo "APK ready: $DIST_DIR/$APK_NAME"

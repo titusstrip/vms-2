@@ -107,11 +107,11 @@
       },
       nextCartonSeq: 1,
       colorCodes: [
-        { id: 'cc-std', code: 'STD', name: 'Bleu Standard', hex: '#2563EB', description: 'Stockage courant · Allées principales' },
-        { id: 'cc-exp', code: 'EXP', name: 'Vert Express', hex: '#16A34A', description: 'Forte rotation · Zone picking rapide' },
-        { id: 'cc-frg', code: 'FRG', name: 'Orange Fragile', hex: '#EA580C', description: 'Manutention délicate' },
-        { id: 'cc-frd', code: 'FRD', name: 'Cyan Froid', hex: '#0891B2', description: 'Température dirigée' },
-        { id: 'cc-qua', code: 'QUA', name: 'Rouge Quarantaine', hex: '#DC2626', description: 'Contrôle qualité · Blocage / litige' }
+        { id: 'cc-std', code: 'STD', name: 'Bleu', hex: '#007AFF', description: 'Stockage courant' },
+        { id: 'cc-exp', code: 'EXP', name: 'Vert', hex: '#34C759', description: 'Rotation rapide' },
+        { id: 'cc-frg', code: 'FRG', name: 'Orange', hex: '#FF9500', description: 'Fragile' },
+        { id: 'cc-frd', code: 'FRD', name: 'Cyan', hex: '#32ADE6', description: 'Froid' },
+        { id: 'cc-qua', code: 'QUA', name: 'Rouge', hex: '#FF3B30', description: 'Quarantaine' }
       ],
       locations: [],
       products: [],

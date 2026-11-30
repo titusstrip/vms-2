@@ -1,7 +1,7 @@
 {
   "name": "vms-stockmap",
-  "version": "3.0.0",
-  "description": "VMS StockMap v3 — High Standard Scanning System VMS, Mapping 3D rectangulaire et Export JSON SHA-256",
+  "version": "4.0.0",
+  "description": "VMS StockMap v4 — Scanner natif CameraX + Google ML Kit, Design Apple HIG, Mapping 3D & Export JSON",
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.js",

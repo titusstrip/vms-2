@@ -257,22 +257,14 @@
       ctx.save();
       ctx.scale(this._dpr, this._dpr);
 
-      // 1. Fond dégradé atelier/entrepôt haute lisibilité
-      const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-      if (isDark) {
-        bgGrad.addColorStop(0, '#0b1322');
-        bgGrad.addColorStop(1, '#121f35');
-      } else {
-        bgGrad.addColorStop(0, '#e8eff8');
-        bgGrad.addColorStop(1, '#f6f9fd');
-      }
-      ctx.fillStyle = bgGrad;
+      // 1. Fond Apple épuré (Clarity)
+      ctx.fillStyle = isDark ? '#1c1c1e' : '#ffffff';
       ctx.fillRect(0, 0, w, h);
 
       // 2. Dalle rectangulaire de l'entrepôt (socle 3D avec épaisseur)
       this._drawFloorSlab(ctx, cols, rows, isDark);
 
-      // 3. Murs arrière translucides + repères de hauteur (seulement les 2 murs derrière la caméra)
+      // 3. Murs arrière translucides + repères de hauteur
       this._drawBackWalls(ctx, cols, rows, levels, isDark);
 
       // 4. Grille du sol + labels colonnes (A..H) / rangées (1..5) + repère Quai
@@ -280,7 +272,7 @@
 
       // 5. Aperçu case survolée
       if (this._hoverCell && this.tool === 'add') {
-        this._drawCellHighlight(ctx, this._hoverCell.x, this._hoverCell.y, this.addPreviewHex, 0.25);
+        this._drawCellHighlight(ctx, this._hoverCell.x, this._hoverCell.y, this.addPreviewHex, 0.22);
       }
 
       // 6. Cartons 3D triés par profondeur (Painter's algorithm)
@@ -288,7 +280,6 @@
       const sorted = boxes
         .map((box) => {
           const center = this._project(box.x + 0.5, box.y + 0.5, box.z + 0.5);
-          // Tie-breaker déterministe sur z pour empilements propres
           const cy = Math.cos(this.camera.yaw);
           const sy = Math.sin(this.camera.yaw);
           const rx = (box.x + 0.5 - cols / 2);
@@ -316,9 +307,6 @@
           this._drawGhostCarton(ctx, x, y, nextZ, this.addPreviewHex);
         }
       }
-
-      // 8. Boussole / mini légende mode en coin haut gauche
-      this._drawCornerBadge(ctx, cols, rows, levels, boxes.length, isDark);
 
       ctx.restore();
     }
@@ -592,18 +580,20 @@
       const tape3 = this._project(x0 + 0.02, (y0 + y1) / 2 + 0.08, z1 + 0.005);
       this._drawPoly(ctx, [tape0, tape1, tape2, tape3], 'rgba(255, 255, 255, 0.28)', null);
 
-      // Étiquette compacte sur le dessus si le zoom est suffisant
-      if (this._scale >= 24) {
+      // Repère ultra-compact sur le dessus (évite tout chevauchement entre cartons voisins)
+      if (this._scale >= 26) {
         const tc = this._project((x0 + x1) / 2, (y0 + y1) / 2, z1 + 0.01);
-        const tagText = String(box.label || '').slice(0, 7);
-        const fs = Math.max(8, Math.min(11, Math.round(this._scale * 0.22)));
-        ctx.font = `700 ${fs}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        const compactTag = (isSelected || isHighlighted)
+          ? `${colLabel(box.x)}${box.y + 1}`
+          : `${colLabel(box.x)}${box.y + 1}`;
+        const fs = Math.max(8, Math.min(10, Math.round(this._scale * 0.21)));
+        ctx.font = `700 ${fs}px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-        ctx.fillText(tagText, tc.x + 0.6, tc.y + 0.6);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(tagText, tc.x, tc.y);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.fillText(compactTag, tc.x + 0.5, tc.y + 0.6);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.fillText(compactTag, tc.x, tc.y);
       }
 
       // Halo lumineux pulsant lors d'une localisation depuis le Scanner

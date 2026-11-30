@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build-and-release:
-    name: Tests, Build APK & GitHub Release
+    name: Tests, Build APK v4.0.0 & GitHub Release
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -39,6 +39,11 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Set up Gradle 8.8
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+
       - name: Ensure Android SDK 35 & build-tools 35.0.0
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -47,51 +52,55 @@ jobs:
           if [ ! -x "$SDKMANAGER" ]; then
             SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)"
           fi
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
           if [ ! -d "$SDK_ROOT/build-tools/35.0.0" ] || [ ! -d "$SDK_ROOT/platforms/android-35" ]; then
-            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
             "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
           fi
 
-      - name: Build and sign APK v3.0.0
+      - name: Build and sign APK v4.0.0 (CameraX + Google ML Kit)
         run: bash scripts/build-apk.sh
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: vms-stockmap-v3.0.0-apk
-          path: dist/vms-stockmap-v3.0.0.apk
+          name: vms-stockmap-v4.0.0-apk
+          path: dist/vms-stockmap-v4.0.0.apk
 
-      - name: Publish GitHub Release v3.0.0 with APK
+      - name: Publish GitHub Release v4.0.0 with APK
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v3.0.0"
+          TAG="v4.0.0"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF#refs/tags/}"
           fi
           cat <<'EOF' > /tmp/release_notes.md
-          ## Nouveautés VMS StockMap v3.0.0
+          ## Nouveautés VMS StockMap v4.0.0
 
-          - **Export direct du point `.json` (SHA-256)** : bouton principal **« Exporter le point (.json) »** en 1 clic depuis l'en-tête, Pilotage et Export (sauvegarde complète incluant le Mapping 3D).
-          - **High Standard Scanning System VMS** :
-            - Moteur hybride natif matériel (cadre de verrouillage temps réel) + optique HD (Code 128 A/B/C, EAN-13, UPC-A, EAN-8, ITF-14, Code 39, GS1-128).
-            - **Code-barres inconnu** → allume automatiquement la **Fiche Produit** pré-remplie pour l'enregistrer immédiatement.
-            - **Code-barres / référence existante** → indique directement **où il se trouve** (emplacements avec code couleur + coordonnées du **Plan 3D** avec bouton *« Voir en 3D »*).
-          - **Mapping 3D rectangulaire dans Pilotage** : environnement rectangulaire configurable (`8×5×4` par défaut), rotation 360° tactile, ajout (`+ Ajouter carton`) et retrait (`− Enlever carton`, gravité & annulation) en 1 tap.
+          - **Capteur natif Android CameraX + Google ML Kit (100 % hors-ligne, standard industriel)** :
+            - Fin des erreurs de lecture de chiffres : décodeur natif C++/ML Kit (EAN-13, EAN-8, UPC-A/E, Code 128, Code 39, Code 93, ITF-14, Codabar, QR, DataMatrix, PDF417, Aztec).
+            - **Triple protection anti-erreur** : vérification stricte de la clé GS1 Mod-10, filtre de zone centrale du viseur, et **verrouillage par consensus sur 3 trames concordantes**.
+            - Autofocus matériel continu, tap-to-focus tactile, torche LED et zoom optique `1× / 1.8×`.
+            - Code-barres inconnu → ouvre automatiquement la **Fiche Produit** ; code-barres existant → affiche immédiatement **où il se trouve** (rayonnage + Plan 3D).
+          - **Refonte complète selon les fondamentaux Apple (Human Interface Guidelines)** :
+            - Clarté, sobriété et profondeur : 4 onglets essentiels (`Pilotage`, `Scanner`, `Stock`, `Export`), grands titres SF Pro, listes groupées à séparateurs fins, contrôles segmentés, interrupteurs iOS et feuilles modales épurées (modes Clair & Sombre automatiques).
+          - **Mapping 3D rectangulaire dans Pilotage & Export direct `.json` (SHA-256)** :
+            - Ajout / retrait de cartons en 1 geste dans un espace 3D rectangulaire épuré.
+            - Export direct du point `.json` en 1 tap.
 
           ### Installation sur téléphone Android
-          Téléchargez `vms-stockmap-v3.0.0.apk` ci-dessous puis ouvrez le fichier sur votre téléphone Android *(si `v2.0.0` est déjà installée avec une autre signature, désinstallez-la d'abord)*.
+          Téléchargez `vms-stockmap-v4.0.0.apk` ci-dessous puis ouvrez le fichier sur votre téléphone Android *(si une ancienne version est installée avec une autre signature, désinstallez-la d'abord)*.
           EOF
           sed -i 's/^          //' /tmp/release_notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/vms-stockmap-v3.0.0.apk --clobber
-            gh release edit "$TAG" --title "VMS StockMap $TAG — High Standard Scanning, Mapping 3D & Export JSON" --notes-file /tmp/release_notes.md --latest
+            gh release upload "$TAG" dist/vms-stockmap-v4.0.0.apk --clobber
+            gh release edit "$TAG" --title "VMS StockMap $TAG — Scanner natif ML Kit & Design Apple HIG" --notes-file /tmp/release_notes.md --latest
           else
-            gh release create "$TAG" dist/vms-stockmap-v3.0.0.apk \
+            gh release create "$TAG" dist/vms-stockmap-v4.0.0.apk \
               --target "$GITHUB_SHA" \
-              --title "VMS StockMap $TAG — High Standard Scanning, Mapping 3D & Export JSON" \
+              --title "VMS StockMap $TAG — Scanner natif ML Kit & Design Apple HIG" \
               --notes-file /tmp/release_notes.md \
               --latest
           fi

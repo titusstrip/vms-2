@@ -7,19 +7,37 @@
       localStorage.getItem('vms_theme') ||
       (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   } catch (_) {}
-  document.documentElement.setAttribute('data-theme', savedTheme === 'dark' ? 'dark' : 'light');
 
-  function toggleTheme() {
-    var cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', cur);
+  function applyTheme(theme) {
+    var mode = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', mode);
     try {
-      localStorage.setItem('vms_theme', cur);
+      localStorage.setItem('vms_theme', mode);
     } catch (_) {}
+    if (window.VMSAndroid && typeof window.VMSAndroid.setSystemBarTheme === 'function') {
+      try {
+        window.VMSAndroid.setSystemBarTheme(mode === 'dark');
+      } catch (_) {}
+    }
   }
 
-  new window.WMSApp(document.getElementById('app'), {
+  applyTheme(savedTheme);
+
+  function toggleTheme() {
+    var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+  }
+
+  var appInstance = new window.WMSApp(document.getElementById('app'), {
     showThemeToggle: true,
     onToggleTheme: toggleTheme,
     enableApiSync: false
   });
+
+  // Pont de réception du scanner natif Android CameraX + Google ML Kit
+  window.__onNativeBarcodeScanned = function (code, format) {
+    if (appInstance && typeof appInstance.onNativeScanResult === 'function') {
+      appInstance.onNativeScanResult(code, format);
+    }
+  };
 })();

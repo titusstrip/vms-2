@@ -32,5 +32,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`VMS StockMap v3 local server running on http://127.0.0.1:${PORT}`);
+  console.log(`VMS StockMap v4 local server running on http://127.0.0.1:${PORT}`);
 });

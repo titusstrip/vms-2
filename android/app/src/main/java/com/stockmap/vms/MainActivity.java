@@ -1,14 +1,17 @@
 package com.stockmap.vms;
 
 import android.Manifest;
-import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
+import android.view.View;
+import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -19,6 +22,11 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AppCompatActivity;
+
+import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -31,12 +39,12 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Conteneur WebView sécurisé hors-ligne pour VMS StockMap v3.0.0.
- * - Sert exclusivement la liste blanche d'assets sous https://vms.local/
- * - Gère la permission caméra WebRTC (getUserMedia) + BarcodeDetector natif
+ * Conteneur WebView sécurisé hors-ligne pour StockMap v4.0.0.
+ * - Intègre le scanner natif CameraX + Google ML Kit via VMSAndroid.openNativeScanner()
  * - Expose VMSAndroid.saveFile (export JSON/CSV/SVG via Android SAF) & printLabels
+ * - Adapte la barre système au thème clair/sombre Apple
  */
-public class MainActivity extends Activity {
+public class MainActivity extends AppCompatActivity {
 
     private static final String APP_SCHEME = "https";
     private static final String APP_HOST = "vms.local";
@@ -46,6 +54,7 @@ public class MainActivity extends Activity {
     private static final int REQ_CAMERA = 1001;
     private static final int REQ_FILE_CHOOSER = 1002;
     private static final int REQ_CREATE_DOCUMENT = 1003;
+    private static final int REQ_NATIVE_SCANNER = 1004;
     private static final int MAX_EXPORT_BYTES = 5 * 1024 * 1024;
 
     private static final Map<String, AssetSpec> ALLOWED_ASSETS;
@@ -252,7 +261,7 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_CAMERA && pendingWebPermission != null) {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
@@ -268,6 +277,22 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == REQ_NATIVE_SCANNER) {
+            if (resultCode == RESULT_OK && data != null && webView != null) {
+                String code = data.getStringExtra(BarcodeScannerActivity.EXTRA_CODE);
+                String format = data.getStringExtra(BarcodeScannerActivity.EXTRA_FORMAT);
+                if (code != null && !code.isEmpty()) {
+                    String jsCode = JSONObject.quote(code);
+                    String jsFmt = JSONObject.quote(format != null ? format : "BARCODE");
+                    webView.evaluateJavascript(
+                        "window.__onNativeBarcodeScanned && window.__onNativeBarcodeScanned(" + jsCode + "," + jsFmt + ");",
+                        null
+                    );
+                }
+            }
+            return;
+        }
 
         if (requestCode == REQ_FILE_CHOOSER) {
             if (fileUploadCallback != null) {
@@ -289,7 +314,7 @@ public class MainActivity extends Activity {
                     if (out != null) {
                         out.write(bytes);
                         out.flush();
-                        Toast.makeText(this, "Fichier exporté avec succès.", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, "Fichier exporté.", Toast.LENGTH_SHORT).show();
                     }
                 } catch (IOException e) {
                     Toast.makeText(this, "Erreur lors de l'enregistrement.", Toast.LENGTH_SHORT).show();
@@ -327,6 +352,36 @@ public class MainActivity extends Activity {
     private final class VMSAndroidBridge {
 
         @JavascriptInterface
+        public boolean hasNativeScanner() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void openNativeScanner() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(MainActivity.this, BarcodeScannerActivity.class);
+                startActivityForResult(intent, REQ_NATIVE_SCANNER);
+            });
+        }
+
+        @JavascriptInterface
+        public void setSystemBarTheme(final boolean isDark) {
+            runOnUiThread(() -> {
+                Window window = getWindow();
+                if (window == null) return;
+                window.setStatusBarColor(isDark ? Color.parseColor("#000000") : Color.parseColor("#F2F2F7"));
+                window.setNavigationBarColor(isDark ? Color.parseColor("#1C1C1E") : Color.parseColor("#FFFFFF"));
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    View decor = window.getDecorView();
+                    int flags = decor.getSystemUiVisibility();
+                    if (isDark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    else flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    decor.setSystemUiVisibility(flags);
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void printLabels() {
             runOnUiThread(() -> {
                 if (webView == null) return;
@@ -335,8 +390,8 @@ public class MainActivity extends Activity {
                     Toast.makeText(MainActivity.this, "Service d'impression indisponible.", Toast.LENGTH_SHORT).show();
                     return;
                 }
-                PrintDocumentAdapter adapter = webView.createPrintDocumentAdapter("VMS_StockMap_Etiquettes");
-                pm.print("VMS StockMap · Étiquettes", adapter, new PrintAttributes.Builder().build());
+                PrintDocumentAdapter adapter = webView.createPrintDocumentAdapter("StockMap_Etiquettes");
+                pm.print("StockMap · Étiquettes", adapter, new PrintAttributes.Builder().build());
             });
         }
 

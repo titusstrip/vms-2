@@ -8,24 +8,24 @@
         android:fillColor="#FFFFFF"
         android:pathData="M54,24 L78,36 L78,66 L54,78 L30,66 L30,36 Z" />
     <path
-        android:fillColor="#DBEAFE"
+        android:fillColor="#E5F1FF"
         android:pathData="M54,24 L78,36 L54,48 L30,36 Z" />
     <path
-        android:fillColor="#93C5FD"
+        android:fillColor="#B3D7FF"
         android:pathData="M54,48 L78,36 L78,66 L54,78 Z" />
     <path
-        android:fillColor="#1E3A8A"
+        android:fillColor="#0051A8"
         android:pathData="M35,51h3v12h-3z" />
     <path
-        android:fillColor="#1E3A8A"
+        android:fillColor="#0051A8"
         android:pathData="M40,53h2v12h-2z" />
     <path
-        android:fillColor="#1E3A8A"
+        android:fillColor="#0051A8"
         android:pathData="M44,55h4v12h-4z" />
     <path
-        android:fillColor="#1E3A8A"
+        android:fillColor="#0051A8"
         android:pathData="M50,57h2v12h-2z" />
     <path
-        android:fillColor="#16A34A"
+        android:fillColor="#34C759"
         android:pathData="M71,69 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
 </vector>

@@ -567,18 +567,32 @@
   }
 
   function decodeEAN13FromRuns(runs) {
-    for (let start = 0; start <= runs.length - 59; start++) {
+    for (let start = 1; start <= runs.length - 60; start++) {
       if (!runs[start].isBar) continue;
       const g0 = runs[start].len;
       const g1 = runs[start + 1].len;
       const g2 = runs[start + 2].len;
       const unit = (g0 + g1 + g2) / 3;
-      if (Math.abs(g0 / unit - 1) > 0.52 || Math.abs(g1 / unit - 1) > 0.52 || Math.abs(g2 / unit - 1) > 0.52) {
+      if (unit < 1.2) continue;
+      // Quiet zone gauche & droite obligatoires (évite toute fausse lecture sur bruit d'image)
+      if (runs[start - 1].isBar || runs[start - 1].len < unit * 3.5) continue;
+      if (runs[start + 59].isBar || runs[start + 59].len < unit * 3.5) continue;
+      if (Math.abs(g0 / unit - 1) > 0.42 || Math.abs(g1 / unit - 1) > 0.42 || Math.abs(g2 / unit - 1) > 0.42) {
         continue;
       }
+      // Garde droite (3 barres/espaces 1-1-1)
+      let rightGuardOk = true;
+      for (let k = 0; k < 3; k++) {
+        if (Math.abs(runs[start + 56 + k].len / unit - 1) > 0.48) {
+          rightGuardOk = false;
+          break;
+        }
+      }
+      if (!rightGuardOk) continue;
+
       let centerOk = true;
       for (let k = 0; k < 5; k++) {
-        if (Math.abs(runs[start + 27 + k].len / unit - 1) > 0.68) {
+        if (Math.abs(runs[start + 27 + k].len / unit - 1) > 0.55) {
           centerOk = false;
           break;
         }
@@ -1129,10 +1143,11 @@
         }
 
         if (res && res.rawValue && this.running && !this.paused) {
+          if (res.engine !== 'native' && !res.verified) return;
           this.telemetry.latencyMs = res.latencyMs || 0;
-          // Vote pondéré : 1 trame si natif ou clé de contrôle vérifiée (EAN/C128/ITF-14), 2 trames sinon
-          const requiredVotes = (res.engine === 'native' || res.verified) ? 1 : 2;
-          if (res.rawValue === this._candidateCode && now - this._candidateAt < 750) {
+          // Consensus anti-erreur : 2 trames identiques en natif, 3 trames identiques en optique JS
+          const requiredVotes = res.engine === 'native' ? 2 : 3;
+          if (res.rawValue === this._candidateCode && now - this._candidateAt < 850) {
             this._candidateCount++;
           } else {
             this._candidateCode = res.rawValue;
