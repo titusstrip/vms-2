@@ -1,0 +1,52 @@
+/* Thème moderne haute lisibilité TPE/PME (Clair par défaut + Sombre commutable) */
+:root,
+[data-theme="light"] {
+  --background: #f3f6fa;
+  --content: #e9eef5;
+  --card: #ffffff;
+  --sidebar: #f8fafc;
+  --border: #d8e1ec;
+  --card-border: #e4ebf3;
+  --foreground: #0c1425;
+  --muted-foreground: #516078;
+  --placeholder: #8392a8;
+  --primary: #1d4ed8;
+  --primary-foreground: #ffffff;
+  --secondary: #edf2f8;
+  --secondary-foreground: #17243a;
+  --accent: #e0ebff;
+  --success: #15803d;
+  --warning: #b45309;
+  --error: #dc2626;
+}
+
+[data-theme="dark"] {
+  --background: #0a101b;
+  --content: #121b2b;
+  --card: #131e30;
+  --sidebar: #0e1625;
+  --border: #25344b;
+  --card-border: #1e2c40;
+  --foreground: #f3f6fc;
+  --muted-foreground: #96a7bf;
+  --placeholder: #657792;
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --secondary: #1b283d;
+  --secondary-foreground: #e5edf8;
+  --accent: #1d3659;
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --error: #ef4444;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  background: var(--background);
+  color: var(--foreground);
+  -webkit-font-smoothing: antialiased;
+}
